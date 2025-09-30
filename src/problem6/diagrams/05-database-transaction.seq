@@ -1,0 +1,49 @@
+title: Database Transaction Flow
+
+participant API as "API Service"
+participant DB as "PostgreSQL Database"
+participant Cache as "Redis Cache"
+participant WS as "WebSocket Manager"
+participant Logger as "Transaction Logger"
+
+API->>DB: BEGIN TRANSACTION
+note right of API: Start database transaction
+
+API->>DB: SELECT current_score WHERE user_id = ?
+DB-->>API: current_score = 1000
+
+API->>DB: UPDATE scores SET score = 1100 WHERE user_id = ?
+note right of API: Update user score
+
+API->>DB: INSERT INTO score_history (action_id, score_increment, previous_score, new_score, signature)
+note right of API: Log score change for audit
+
+API->>DB: UPDATE actions SET is_processed = true WHERE action_id = ?
+note right of API: Mark action as processed
+
+API->>DB: COMMIT TRANSACTION
+DB-->>API: Transaction Committed Successfully
+
+API->>Logger: Log Transaction Success
+Logger-->>API: Transaction Logged
+
+API->>Cache: UPDATE user:score:123 = 1100
+Cache-->>API: User Score Cached
+
+API->>Cache: ZADD leaderboard 1100 user:123
+Cache-->>API: Leaderboard Updated
+
+API->>Cache: ZREVRANGE leaderboard 0 9
+Cache-->>API: Top 10 Leaderboard Data
+
+API->>WS: Check if Leaderboard Changed
+alt Leaderboard Changed
+    WS->>WS: Broadcast leaderboard_updated
+    note right of WS: Send to all connected clients
+else No Change
+    WS->>WS: Send user_score_updated
+    note right of WS: Send to specific user only
+end
+
+API-->>API: Return Success Response
+note left of API: { success: true, data: { userId, newScore, rank, leaderboardUpdated } }

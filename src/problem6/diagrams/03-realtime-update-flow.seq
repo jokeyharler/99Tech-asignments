@@ -1,0 +1,56 @@
+title: Real-time Update Flow
+
+participant User as "User"
+participant Client as "Client App"
+participant API as "Scoreboard API"
+participant Auth as "Authentication"
+participant Validator as "Action Validator"
+participant RateLimiter as "Rate Limiter"
+participant DB as "Database"
+participant Cache as "Redis Cache"
+participant WS as "WebSocket Manager"
+participant AllClients as "All Connected Clients"
+
+User->>Client: Complete Action
+note right of User: User performs game action
+
+Client->>API: Send Score Update Request
+note right of Client: POST /scores/update with action data
+
+API->>Auth: Check Authentication
+alt Authentication Valid
+    Auth-->>API: Token Valid
+    API->>Validator: Validate Action Signature
+    alt Action Signature Valid
+        Validator-->>API: Action Valid
+        API->>RateLimiter: Check Rate Limits
+        alt Rate Limit OK
+            RateLimiter-->>API: Rate Limit OK
+            API->>DB: Update Database
+            DB-->>API: Score Updated
+            
+            API->>Cache: Update Redis Cache
+            Cache-->>API: Cache Updated
+            
+            API->>WS: Check if Top 10 Changed
+            alt Top 10 Changed
+                WS->>AllClients: Broadcast leaderboard_updated
+                note right of AllClients: Real-time leaderboard update
+            else No Top 10 Change
+                WS->>Client: Send user_score_updated
+                note right of Client: Personal score update only
+            end
+            
+            API-->>Client: Return Success Response
+        else Rate Limit Exceeded
+            RateLimiter-->>API: Rate Limit Exceeded
+            API-->>Client: Return 429 Too Many Requests
+        end
+    else Invalid Action Signature
+        Validator-->>API: Action Invalid
+        API-->>Client: Return 400 Bad Request
+    end
+else Authentication Failed
+    Auth-->>API: Token Invalid
+    API-->>Client: Return 401 Unauthorized
+end

@@ -1,0 +1,49 @@
+title: Security Validation Flow
+
+participant Request as "Incoming Request"
+participant Auth as "Authentication Service"
+participant Validator as "Action Validator"
+participant Cache as "Redis Cache"
+participant RateLimiter as "Rate Limiter"
+participant Logger as "Security Logger"
+participant API as "API Service"
+
+Request->>API: HTTP Request with JWT
+API->>Auth: Extract and Validate JWT Token
+
+alt Token Valid
+    Auth-->>API: Token Valid
+    API->>Validator: Extract User ID and Action Data
+    
+    Validator->>Validator: Validate Action Signature
+    alt Signature Valid
+        Validator-->>API: Signature Valid
+        API->>Cache: Check Action Uniqueness
+        alt Action Unique
+            Cache-->>API: Action Not Processed
+            API->>RateLimiter: Check Rate Limits
+            alt Rate Limit OK
+                RateLimiter-->>API: Rate Limit OK
+                API->>Logger: Log Security Event
+                Logger-->>API: Event Logged
+                API-->>Request: Process Score Update
+            else Rate Limit Exceeded
+                RateLimiter-->>API: Rate Limit Exceeded
+                API->>Logger: Log Rate Limit Violation
+                API-->>Request: Return 429 Too Many Requests
+            end
+        else Action Already Processed
+            Cache-->>API: Action Already Exists
+            API->>Logger: Log Duplicate Action Attempt
+            API-->>Request: Return 409 Conflict
+        end
+    else Invalid Signature
+        Validator-->>API: Signature Invalid
+        API->>Logger: Log Invalid Signature Attempt
+        API-->>Request: Return 400 Bad Request
+    end
+else Token Invalid
+    Auth-->>API: Token Invalid
+    API->>Logger: Log Authentication Failure
+    API-->>Request: Return 401 Unauthorized
+end

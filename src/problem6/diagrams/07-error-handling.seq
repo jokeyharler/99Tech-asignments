@@ -1,0 +1,49 @@
+title: Error Handling Flow
+
+participant Request as "Incoming Request"
+participant Validator as "Input Validator"
+participant Auth as "Authentication Service"
+participant RateLimiter as "Rate Limiter"
+participant DB as "Database"
+participant WS as "WebSocket Manager"
+participant Logger as "Error Logger"
+participant Response as "Error Response"
+
+Request->>Validator: Validate Input Data
+alt Validation Error
+    Validator-->>Response: Return 400 Bad Request
+    note right of Response: Invalid input format or missing fields
+else Validation OK
+    Validator-->>Request: Validation Passed
+    Request->>Auth: Check Authentication
+    alt Authentication Error
+        Auth-->>Response: Return 401 Unauthorized
+        note right of Response: Invalid or expired token
+    else Authentication OK
+        Auth-->>Request: Authentication Passed
+        Request->>RateLimiter: Check Rate Limits
+        alt Rate Limit Exceeded
+            RateLimiter-->>Response: Return 429 Too Many Requests
+            note right of Response: Rate limit exceeded
+        else Rate Limit OK
+            RateLimiter-->>Request: Rate Limit OK
+            Request->>DB: Process Database Operation
+            alt Database Error
+                DB-->>Logger: Log Database Error
+                Logger-->>Response: Return 500 Internal Server Error
+                note right of Response: Database connection or query failed
+            else Database OK
+                DB-->>Request: Database Operation Success
+                Request->>WS: Send WebSocket Update
+                alt WebSocket Error
+                    WS-->>Logger: Log WebSocket Error
+                    Logger-->>Request: Continue (Non-critical error)
+                    note right of Logger: WebSocket error logged but operation continues
+                else WebSocket OK
+                    WS-->>Request: WebSocket Update Sent
+                end
+                Request-->>Response: Return Success Response
+            end
+        end
+    end
+end

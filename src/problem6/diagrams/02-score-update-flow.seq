@@ -1,0 +1,46 @@
+title: Score Update Execution Flow
+
+participant Client as "Client Application"
+participant API as "API Gateway"
+participant Auth as "Authentication Service"
+participant Validator as "Action Validator"
+participant Cache as "Redis Cache"
+participant DB as "PostgreSQL Database"
+participant WS as "WebSocket Manager"
+participant OtherClients as "Other Connected Clients"
+
+Client->>API: POST /scores/update
+note right of Client: { userId, actionId, actionType, scoreIncrement, timestamp, signature }
+
+API->>Auth: Validate JWT Token
+Auth-->>API: Token Valid
+
+API->>Validator: Validate Action Signature
+Validator->>Cache: Check Action Uniqueness
+Cache-->>Validator: Action Not Processed
+Validator-->>API: Action Valid
+
+API->>Cache: Check Rate Limits
+Cache-->>API: Rate Limit OK
+
+API->>DB: Begin Transaction
+API->>DB: SELECT current_score WHERE user_id = ?
+DB-->>API: current_score = 1000
+
+API->>DB: UPDATE scores SET score = 1100 WHERE user_id = ?
+API->>DB: INSERT INTO score_history (action_id, score_increment, ...)
+API->>DB: COMMIT Transaction
+DB-->>API: Transaction Committed
+
+API->>Cache: UPDATE user:score:123 = 1100
+API->>Cache: ZADD leaderboard 1100 user:123
+
+API->>Cache: ZREVRANGE leaderboard 0 9
+Cache-->>API: Top 10 Leaderboard
+
+API->>WS: Broadcast Leaderboard Update
+WS->>OtherClients: Send Real-time Update
+note right of OtherClients: leaderboard_updated event
+
+API-->>Client: Success Response
+note left of API: { success: true, data: { userId, newScore, rank, leaderboardUpdated } }

@@ -1,0 +1,42 @@
+title: Scoreboard API Service - System Architecture
+
+participant WebClient as "Web Client"
+participant MobileApp as "Mobile App"
+participant GameClient as "Game Client"
+participant LoadBalancer as "Load Balancer"
+participant RateLimiter as "Rate Limiter"
+participant Auth as "Authentication"
+participant ScoreService as "Scoreboard Service"
+participant WebSocketMgr as "WebSocket Manager"
+participant ActionValidator as "Action Validator"
+participant PostgreSQL as "PostgreSQL"
+participant Redis as "Redis Cache"
+
+WebClient->>LoadBalancer: HTTPS Request
+MobileApp->>LoadBalancer: HTTPS Request
+GameClient->>LoadBalancer: HTTPS Request
+
+LoadBalancer->>RateLimiter: Forward Request
+RateLimiter->>Auth: Validate & Rate Limit
+Auth->>ScoreService: Authenticated Request
+
+ScoreService->>ActionValidator: Validate Action
+ActionValidator->>Redis: Check Action Uniqueness
+Redis-->>ActionValidator: Action Status
+ActionValidator-->>ScoreService: Validation Result
+
+ScoreService->>PostgreSQL: Update Score
+PostgreSQL-->>ScoreService: Update Confirmed
+
+ScoreService->>Redis: Update Cache
+Redis-->>ScoreService: Cache Updated
+
+ScoreService->>WebSocketMgr: Broadcast Update
+WebSocketMgr->>WebClient: Real-time Update
+WebSocketMgr->>MobileApp: Real-time Update
+WebSocketMgr->>GameClient: Real-time Update
+
+ScoreService-->>LoadBalancer: Response
+LoadBalancer-->>WebClient: Response
+LoadBalancer-->>MobileApp: Response
+LoadBalancer-->>GameClient: Response

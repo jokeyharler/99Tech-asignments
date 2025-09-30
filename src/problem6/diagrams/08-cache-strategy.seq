@@ -1,0 +1,48 @@
+title: Cache Strategy Flow
+
+participant Client as "Client Request"
+participant API as "API Service"
+participant Cache as "Redis Cache"
+participant DB as "PostgreSQL Database"
+participant WS as "WebSocket Manager"
+
+note over Client, WS: Score Update Request Flow
+Client->>API: POST /scores/update
+API->>Cache: Check Redis Cache
+alt Cache Hit
+    Cache-->>API: Return Cached Data
+else Cache Miss
+    Cache-->>API: Cache Miss
+    API->>DB: Query Database
+    DB-->>API: Return Database Data
+    API->>Cache: Update Cache
+    Cache-->>API: Cache Updated
+end
+
+API->>API: Calculate New Score
+API->>Cache: UPDATE user:score:{userId} = newScore
+Cache-->>API: User Score Cached
+
+API->>Cache: ZADD leaderboard newScore userId
+Cache-->>API: Leaderboard Updated
+
+API->>Cache: ZREVRANGE leaderboard 0 9
+Cache-->>API: Top 10 Leaderboard
+
+API->>WS: Broadcast Update
+WS-->>Client: Real-time Update
+
+note over Client, WS: Leaderboard Request Flow
+Client->>API: GET /scores/leaderboard
+API->>Cache: Check Redis Leaderboard
+alt Leaderboard Cached
+    Cache-->>API: Return Cached Leaderboard
+else Leaderboard Not Cached
+    Cache-->>API: Cache Miss
+    API->>DB: Query Top 10 Scores
+    DB-->>API: Return Leaderboard Data
+    API->>Cache: Cache Leaderboard
+    Cache-->>API: Leaderboard Cached
+end
+
+API-->>Client: Return Leaderboard Data

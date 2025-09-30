@@ -1,0 +1,53 @@
+title: Monitoring and Alerting Flow
+
+participant System as "System Event"
+participant Metrics as "Metrics Collector"
+participant Prometheus as "Prometheus"
+participant AlertManager as "Alert Manager"
+participant Dashboard as "Grafana Dashboard"
+participant Notification as "Notification Service"
+participant Admin as "System Administrator"
+
+System->>Metrics: Generate Event
+note right of System: API request, error, score update, etc.
+
+Metrics->>Prometheus: Collect Metrics
+note right of Metrics: Response time, error rate, connection count, etc.
+
+Prometheus->>Dashboard: Update Dashboard
+Dashboard-->>Admin: Visual Metrics Display
+
+Prometheus->>AlertManager: Check Alert Rules
+alt Error Rate > 5%
+    AlertManager->>Notification: Trigger Alert
+    note right of AlertManager: High error rate detected
+    Notification->>Admin: Send Alert (Email/Slack)
+    Admin->>System: Investigate Issue
+else Response Time > 500ms
+    AlertManager->>Notification: Trigger Alert
+    note right of AlertManager: Slow response time detected
+    Notification->>Admin: Send Alert (Email/Slack)
+    Admin->>System: Investigate Performance
+else WebSocket Connections > 1000
+    AlertManager->>Notification: Trigger Alert
+    note right of AlertManager: High connection count
+    Notification->>Admin: Send Alert (Email/Slack)
+    Admin->>System: Scale Resources
+else Database Pool > 80%
+    AlertManager->>Notification: Trigger Alert
+    note right of AlertManager: Database pool nearly full
+    Notification->>Admin: Send Alert (Email/Slack)
+    Admin->>System: Scale Database
+else Redis Memory > 80%
+    AlertManager->>Notification: Trigger Alert
+    note right of AlertManager: Redis memory usage high
+    Notification->>Admin: Send Alert (Email/Slack)
+    Admin->>System: Scale Redis
+else Normal Operation
+    AlertManager-->>Prometheus: No Alerts
+    note right of AlertManager: System operating normally
+end
+
+Admin->>Dashboard: Check Detailed Metrics
+Dashboard-->>Admin: Show Detailed Analysis
+Admin->>System: Apply Fixes/Scaling

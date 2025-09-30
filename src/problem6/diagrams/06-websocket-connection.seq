@@ -1,0 +1,46 @@
+title: WebSocket Connection Management
+
+participant Client as "Client Application"
+participant WS as "WebSocket Manager"
+participant Auth as "Authentication Service"
+participant Cache as "Redis Cache"
+participant ScoreService as "Score Service"
+
+Client->>WS: WebSocket Connection Request
+WS-->>Client: Connection Established
+
+Client->>WS: join_leaderboard
+note right of Client: { userId, token }
+
+WS->>Auth: Verify JWT Token
+alt Token Valid
+    Auth-->>WS: Token Valid
+    WS->>Cache: Store User Connection
+    Cache-->>WS: Connection Stored
+    WS-->>Client: joined_leaderboard
+    note right of Client: { success: true }
+    
+    loop Real-time Updates
+        ScoreService->>WS: Score Update Event
+        WS->>Cache: Check Connected Users
+        Cache-->>WS: Connected User List
+        WS->>Client: leaderboard_updated
+        note right of Client: Real-time leaderboard data
+    end
+    
+    Client->>WS: leave_leaderboard
+    note right of Client: { userId }
+    WS->>Cache: Remove User Connection
+    Cache-->>WS: Connection Removed
+    WS-->>Client: left_leaderboard
+    
+else Token Invalid
+    Auth-->>WS: Token Invalid
+    WS-->>Client: error
+    note right of Client: { message: "Authentication failed" }
+end
+
+Client->>WS: Disconnect
+WS->>Cache: Cleanup User Data
+Cache-->>WS: Cleanup Complete
+WS-->>Client: Connection Closed
